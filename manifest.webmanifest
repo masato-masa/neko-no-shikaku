@@ -1,0 +1,35 @@
+{
+  "name": "ねこのしかく",
+  "short_name": "ねこのしかく",
+  "start_url": "/neko-no-shikaku/",
+  "scope": "/neko-no-shikaku/",
+  "display": "standalone",
+  "background_color": "#f6f5ef",
+  "theme_color": "#f6f5ef",
+  "orientation": "portrait",
+  "icons": [
+    {
+      "src": "/neko-no-shikaku/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png"
+    },
+    {
+      "src": "/neko-no-shikaku/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png"
+    },
+    {
+      "src": "/neko-no-shikaku/icon-maskable-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
+  ],
+  "id": "/neko-no-shikaku/",
+  "description": "数字のねこが入る長方形に盤をわけるパズル（シカク系）。ここしかない・かならず通るマス・ためして…手筋が順に登場。全 40 面。",
+  "lang": "ja",
+  "categories": [
+    "games",
+    "puzzle"
+  ]
+}
