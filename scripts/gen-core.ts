@@ -15,24 +15,30 @@ export interface Prm {
   sd: number;
   maxA: number;
   p1: number; // 面積 1 の 重み（小さく すると 1 が へる）
+  walls?: number; // 「いわ」（どの しかくにも 入らない マス）の 数の めやす（W6〜W8）。実際の 数は 重みで ゆれる
 }
 
 /** 盤を 長方形に わける。 [x, y, 幅, 高さ][] */
-export function partition(rnd: () => number, prm: Prm): number[][] {
+export function partition(rnd: () => number, prm: Prm): number[][] & { own: Int16Array } {
   const { w, h } = prm;
   const own = new Int16Array(w * h).fill(-1);
   const rects: number[][] = [];
+  // いわ: 先に 置く（own = -2）。数は めやすの まわりで ゆれる（重み。ハード条件では ない）
+  if (prm.walls) {
+    const n = Math.max(1, Math.round(prm.walls * (0.6 + rnd() * 0.8)));
+    for (let i = 0; i < n; i++) own[Math.floor(rnd() * w * h)] = -2;
+  }
   for (let m = 0; m < w * h; m++) {
-    if (own[m]! >= 0) continue;
+    if (own[m]! !== -1) continue;
     const x = m % w;
     const y = Math.floor(m / w);
     const opts: { rw: number; rh: number; wt: number }[] = [];
     let maxW = 0;
-    while (x + maxW < w && own[y * w + x + maxW]! < 0) maxW++;
+    while (x + maxW < w && own[y * w + x + maxW]! === -1) maxW++;
     for (let rw = 1; rw <= maxW; rw++) {
       for (let rh = 1; y + rh <= h; rh++) {
         let free = true;
-        for (let xx = x; xx < x + rw; xx++) if (own[(y + rh - 1) * w + xx]! >= 0) free = false;
+        for (let xx = x; xx < x + rw; xx++) if (own[(y + rh - 1) * w + xx]! !== -1) free = false;
         if (!free) break;
         const a = rw * rh;
         if (a > prm.maxA) break;
@@ -55,7 +61,7 @@ export function partition(rnd: () => number, prm: Prm): number[][] {
     for (let yy = y; yy < y + pick.rh; yy++) for (let xx = x; xx < x + pick.rw; xx++) own[yy * w + xx] = rects.length;
     rects.push([x, y, pick.rw, pick.rh]);
   }
-  return rects;
+  return Object.assign(rects, { own });
 }
 
 const sameRect = (a: number[], b: number[]): boolean => a[0] === b[0] && a[1] === b[1] && a[2] === b[2] && a[3] === b[3];
@@ -64,13 +70,14 @@ const sameRect = (a: number[], b: number[]): boolean => a[0] === b[0] && a[1] ==
 export function attempt(rnd: () => number, prm: Prm, fixIters = 80): { c: number[]; rects: number[][]; p: Puz } | null {
   const { w, h } = prm;
   const rects = partition(rnd, prm);
+  const wallAt = (m: number): boolean => rects.own[m] === -2;
   const pos = rects.map((r) => (r[1]! + Math.floor(rnd() * r[3]!)) * w + r[0]! + Math.floor(rnd() * r[2]!));
   for (let it = 0; it < fixIters; it++) {
-    const c = new Array(w * h).fill(0);
+    const c: number[] = Array.from({ length: w * h }, (_, m) => (wallAt(m) ? -1 : 0));
     rects.forEach((r, i) => (c[pos[i]!] = r[2]! * r[3]!));
     const p = makePuz(w, h, c);
     const sols = solveAll(p, 2);
-    if (sols.length === 1) return { c, rects, p };
+    if (sols.length === 1) return { c, rects: [...rects], p };
     // 2 つめの 解と ちがう しかくを 1 つ えらんで、ねこの 位置を ずらす
     const alt = sols[1]!;
     const diff: number[] = [];
@@ -117,7 +124,7 @@ export function climb(rnd: () => number, a: { c: number[]; rects: number[][]; p:
     const r = cur.rects[i]!;
     if (r[2]! * r[3]! === 1) continue;
     const c = cur.c.slice();
-    const old = c.findIndex((v, m) => v && m % w >= r[0]! && m % w < r[0]! + r[2]! && Math.floor(m / w) >= r[1]! && Math.floor(m / w) < r[1]! + r[3]!);
+    const old = c.findIndex((v, m) => v > 0 && m % w >= r[0]! && m % w < r[0]! + r[2]! && Math.floor(m / w) >= r[1]! && Math.floor(m / w) < r[1]! + r[3]!);
     const m = (r[1]! + Math.floor(rnd() * r[3]!)) * w + r[0]! + Math.floor(rnd() * r[2]!);
     if (m === old) continue;
     c[old] = 0;
@@ -141,6 +148,7 @@ export interface Spec {
   seed: number;
   want?: number; // 段 4・5 の 「ためす」 回数の めやす
   logT: number; // でたらめ成功率の 目標（-log10）
+  walls?: number; // いわの 数の めやす
 }
 export interface Built {
   w: number;
@@ -162,7 +170,7 @@ import { randomLog10 } from '../src/logic.ts';
 export function pack(w: number, c: number[], rects: number[][]): number[][] {
   const out: number[][] = [];
   c.forEach((v, m) => {
-    if (!v) return;
+    if (v <= 0) return;
     const x = m % w;
     const y = Math.floor(m / w);
     out.push(rects.find((r) => x >= r[0]! && x < r[0]! + r[2]! && y >= r[1]! && y < r[1]! + r[3]!)!);
@@ -178,7 +186,7 @@ export function build(sp: Spec, bud: Budget, seen: Set<string> = new Set()): Bui
     return { w: sp.w, h: sp.h, c: a.c, sol: pack(sp.w, a.c, a.rects), tier, log10: randomLog10(a.p), trial: tr.filter((s) => s.tier >= 4).length, rung };
   };
   const gen = (): { c: number[]; rects: number[][]; p: Puz } | null => {
-    const prm: Prm = { w: sp.w, h: sp.h, mean: 3.5 + rnd() * 5, sd: 2.5 + rnd() * 1.5, maxA: 14, p1: 0.08 + rnd() * 0.3 };
+    const prm: Prm = { w: sp.w, h: sp.h, mean: 3.5 + rnd() * 5, sd: 2.5 + rnd() * 1.5, maxA: 14, p1: 0.08 + rnd() * 0.3, walls: sp.walls };
     return attempt(rnd, prm);
   };
   const trier = sp.tier >= 3;

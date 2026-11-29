@@ -31,6 +31,7 @@ export function openHelpSheet(): void {
        <li>盤を <b>長方形（しかく）</b> に わける。1 つの しかくには <b>ねこが 1 匹</b>。</li>
        <li>ねこの <b>数字</b> = その しかくの <b>マスの 数</b>。</li>
        <li>ゆびで <b>なぞって</b> しかくを つくる。はなすと きまる。しかくを <b>タップ</b> で はずす。</li>
+       <li>はいいろの <b>いわ</b> は しかくに できない マス（W6〜）。</li>
      </ul>
      ${demoBoard()}
      <div class="lg-grid">

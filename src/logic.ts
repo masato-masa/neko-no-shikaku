@@ -13,7 +13,7 @@ export interface LevelDef {
   id: string; // '1-1' 〜 '8-5'
   w: number;
   h: number;
-  /** 盤の マスごとの 数字（0 = ねこが いない）。長さ w*h */
+  /** 盤の マスごとの 数字（0 = ねこが いない、-1 = いわ: どの しかくにも 入らない）。長さ w*h */
   c: number[];
   /** 正解の しかく [x, y, 幅, 高さ]。ねこ（左上から 右下の 順）と 同じ 並び */
   sol: number[][];
@@ -34,26 +34,29 @@ export interface Puz {
   vals: number[];
   cands: Cand[][];
   clueAt: Int16Array; // マス → ねこ の 番号（なければ -1）
+  rock: Uint8Array; // マス → いわなら 1
 }
 
-export const TIER_NAME = ['', 'ここしか ない', 'このマスは この子だけ', 'かならず とおる マス', 'ためして おけなくなる', 'ためして あまる'];
-export const TIER_TEXT = [
-  '',
-  'この ねこが おける しかくは、ここだけ',
-  'ひかった マスを おおえる ねこは この子だけ。だから この しかくは ここを ふくむ',
-  'どの おきかたでも かならず ふくむ マスは、ほかの ねこの しかくに できない',
-  'ほかの おきかたを ためすと、どこかの ねこの おき場が なくなる。だから ここ',
-  'ほかの おきかたを ためすと、だれにも おおえない マスが できる。だから ここ',
-];
+export const TIER_NAME = ['ここ', 'ここしか ない', 'このマスは この子だけ', 'かならず とおる マス', 'ためして おけなくなる', 'ためして あまる'];
+/** ヒントの 理由の 文。n = 置く ねこの 数字、by = 理由に 使った ねこの 数字 */
+export const tierText = (tier: number, n: number, by: number): string =>
+  [
+    `「${n}」の ねこは、ここに おく しかくに きめよう`,
+    `「${n}」の ねこが おける 形は、ここだけ`,
+    `ひかった マスを おおえる ねこは「${by}」だけ。だから その しかくは ここを ふくむ`,
+    'ひかった マスは、どの おきかたでも ふくまれる。ほかの ねこは ここを つかえない',
+    `「${by}」の ねこを ひかった ところに おくと、ほかの ねこの おき場が なくなる。だから そこは ちがう`,
+    `「${by}」の ねこを ひかった ところに おくと、だれにも おおえない マスが できる。だから そこは ちがう`,
+  ][tier]!;
 export const WORLD_TEXT: { name: string; teach: string }[] = [
   { name: 'ここしか ない', teach: '数字は その ねこの しかくの マスの 数。おける 形が 1 つだけの ねこから きめよう' },
   { name: 'このマスは この子だけ', teach: 'あるマスを おおえる ねこが 1 匹しか いないなら、その子の しかくは そのマスを ふくむ' },
   { name: 'かならず とおる マス', teach: 'どの 形でも かならず ふくむ マスが ある。そこは ほかの ねこは つかえない' },
   { name: 'ためして おけなくなる', teach: '「ここに おいたら？」と ためす。ほかの ねこの おき場が なくなったら、その 置きかたは ちがう' },
   { name: 'ためして あまる', teach: 'ためして おき場は あっても、だれにも おおえない マスが できる 置きかたも ちがう。あまりに 気をつけよう' },
-  { name: 'ひろい にわ', teach: '盤が ひろく なっても 手筋は 同じ。ためす 回数が ふえるので、あわてず 1 つずつ' },
-  { name: 'おおきな にわ', teach: 'もっと ひろく。「かならず とおる」と「ためす」を くみあわせて すすもう' },
-  { name: 'ねこの おおにわ', teach: '最後の 盤。どの 手筋を 使うかは 自分で 見つけよう' },
+  { name: 'いわの にわ', teach: 'はいいろの「いわ」は しかくに できない マス。いわを よけて、手筋は 同じ。ためす 回数も ふえるよ' },
+  { name: 'いわの おおにわ', teach: 'いわが ふえて 盤も ひろく。いわの となりは おけない 形が ふえるので、そこから 考えよう' },
+  { name: 'ねこの おおにわ', teach: '最後の 盤。いわも ためすも 使って、自分で 手筋を 見つけよう' },
 ];
 
 const key = (x: number, y: number, w: number, h: number): number => x | (y << 8) | (w << 16) | (h << 24);
@@ -63,8 +66,10 @@ export function makePuz(w: number, h: number, c: number[]): Puz {
   const clueAt = new Int16Array(w * h).fill(-1);
   const cells: number[] = [];
   const vals: number[] = [];
+  const rock = new Uint8Array(w * h);
+  for (let i = 0; i < w * h; i++) if (c[i]! < 0) rock[i] = 1;
   for (let i = 0; i < w * h; i++)
-    if (c[i]) {
+    if (c[i]! > 0) {
       clueAt[i] = cells.length;
       cells.push(i);
       vals.push(c[i]!);
@@ -85,7 +90,7 @@ export function makePuz(w: number, h: number, c: number[]): Puz {
           for (let y = y0; y < y0 + rh && ok; y++)
             for (let x = x0; x < x0 + rw; x++) {
               const m = y * w + x;
-              if (c[m] && m !== cell) {
+              if (c[m] && m !== cell) { // ほかの ねこ・いわ
                 ok = false;
                 break;
               }
@@ -97,7 +102,7 @@ export function makePuz(w: number, h: number, c: number[]): Puz {
     }
     return out;
   });
-  return { w, h, n: cells.length, cells, vals, cands, clueAt };
+  return { w, h, n: cells.length, cells, vals, cands, clueAt, rock };
 }
 const cache = new WeakMap<LevelDef, Puz>();
 export function puzOf(l: LevelDef): Puz {
@@ -143,7 +148,7 @@ function zeroCell(p: Puz, s: St): boolean {
     if (s.fixed[k]! >= 0) continue;
     for (const ci of s.alive[k]!) for (const m of p.cands[k]![ci]!.cells) seen[m] = 1;
   }
-  for (let m = 0; m < seen.length; m++) if (s.owner[m]! < 0 && !seen[m]) return true;
+  for (let m = 0; m < seen.length; m++) if (s.owner[m]! < 0 && !seen[m] && !p.rock[m]) return true;
   return false;
 }
 
@@ -287,13 +292,14 @@ export const rectCells = (r: Rect, w: number): number[] => {
   for (let y = r.y; y < r.y + r.h; y++) for (let x = r.x; x < r.x + r.w; x++) o.push(y * w + x);
   return o;
 };
-export type Check = { ok: true; clue: number } | { ok: false; why: 'none' | 'many' | 'area'; n: number };
+export type Check = { ok: true; clue: number } | { ok: false; why: 'none' | 'many' | 'area' | 'rock'; n: number };
 /** 引いた しかくが 使える か（ねこ 1 匹・面積が 数字と 同じ） */
 export function checkRect(p: Puz, r: Rect): Check {
   let found = -1;
   let cnt = 0;
   for (let y = r.y; y < r.y + r.h; y++)
     for (let x = r.x; x < r.x + r.w; x++) {
+      if (p.rock[y * p.w + x]) return { ok: false, why: 'rock', n: 0 };
       const k = p.clueAt[y * p.w + x]!;
       if (k >= 0) {
         cnt++;
@@ -326,7 +332,7 @@ export const deadEnd = (p: Puz, placed: Placed): boolean => stFromPlaced(p, plac
 export type Hint =
   | { kind: 'done' }
   | { kind: 'mistake'; clue: number }
-  | { kind: 'move'; clue: number; rect: Rect; tier: number; why: number[] };
+  | { kind: 'move'; clue: number; rect: Rect; tier: number; why: number[]; by: number };
 
 export function hintFor(p: Puz, level: LevelDef, placed: Placed): Hint {
   for (let k = 0; k < p.n; k++) {
@@ -341,6 +347,7 @@ export function hintFor(p: Puz, level: LevelDef, placed: Placed): Hint {
   if (s) {
     let tier = 1;
     let why: number[] = [];
+    let by = -1;
     for (;;) {
       if (!prune(p, s)) break;
       const st = nextStep(p, s, 5);
@@ -348,13 +355,14 @@ export function hintFor(p: Puz, level: LevelDef, placed: Placed): Hint {
       if (st.kind === 'fix') {
         if (placed[st.clue]) continue; // すでに 置いてある 分は とばす（ここでは 起きない）
         const c = p.cands[st.clue]![st.cand]!;
-        return { kind: 'move', clue: st.clue, rect: { x: c.x, y: c.y, w: c.w, h: c.h }, tier: Math.max(tier, 1), why: why.length ? why : st.why };
+        return { kind: 'move', clue: st.clue, rect: { x: c.x, y: c.y, w: c.w, h: c.h }, tier: Math.max(tier, 1), why: why.length ? why : st.why, by: by >= 0 ? by : st.clue };
       }
       if (st.tier >= tier) {
         tier = st.tier;
         why = st.why;
+        by = st.clue;
       }
     }
   }
-  return { kind: 'move', clue: todo, rect: toRect(todo, level.sol[todo]!), tier: 5, why: [p.cells[todo]!] };
+  return { kind: 'move', clue: todo, rect: toRect(todo, level.sol[todo]!), tier: 0, why: [p.cells[todo]!], by: todo };
 }

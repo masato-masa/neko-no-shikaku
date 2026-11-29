@@ -5,7 +5,7 @@
 // まちがい検出に 誤報が ないこと・予算を しぼった 生成でも 最終段が 効くこと・（--full で 全面、通常は 一部）決定的に 同じ 面が できること を 測る。
 import { readFileSync } from 'node:fs';
 import {
-  checkRect, deadEnd, hintFor, humanSolve, makePuz, newSt, propagate, puzOf, randomLog10, rectCells, solveAll, solved, tierOf,
+  tierText, checkRect, deadEnd, hintFor, humanSolve, makePuz, newSt, propagate, puzOf, randomLog10, rectCells, solveAll, solved, tierOf,
   type LevelDef, type Placed, type Rect,
 } from '../src/logic.ts';
 import { mulberry32 } from '../src/rng.ts';
@@ -23,9 +23,18 @@ const full = process.argv.includes('--full');
 /** 全部の 解（しかくの 配列）。上限 cap。左上から みて 最初の 空きマスを 左上の かどに する しかくを 試す */
 function solveB(w: number, h: number, c: number[], cap = 2): number[][][] {
   const S: number[][] = Array.from({ length: h + 1 }, () => new Array(w + 1).fill(0));
-  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) S[y + 1]![x + 1] = S[y]![x + 1]! + S[y + 1]![x]! - S[y]![x]! + (c[y * w + x] ? 1 : 0);
+  const R: number[][] = Array.from({ length: h + 1 }, () => new Array(w + 1).fill(0)); // いわ（c < 0）の 累積和
+  for (let y = 0; y < h; y++)
+    for (let x = 0; x < w; x++) {
+      S[y + 1]![x + 1] = S[y]![x + 1]! + S[y + 1]![x]! - S[y]![x]! + (c[y * w + x]! > 0 ? 1 : 0);
+      R[y + 1]![x + 1] = R[y]![x + 1]! + R[y + 1]![x]! - R[y]![x]! + (c[y * w + x]! < 0 ? 1 : 0);
+    }
   const cnt = (x: number, y: number, rw: number, rh: number): number => S[y + rh]![x + rw]! - S[y]![x + rw]! - S[y + rh]![x]! + S[y]![x]!;
+  const rocks = (x: number, y: number, rw: number, rh: number): number => R[y + rh]![x + rw]! - R[y]![x + rw]! - R[y + rh]![x]! + R[y]![x]!;
   const used = new Uint8Array(w * h);
+  c.forEach((v, m) => {
+    if (v < 0) used[m] = 1;
+  });
   const out: number[][][] = [];
   const cur: number[][] = [];
   const rec = (from: number): void => {
@@ -44,9 +53,9 @@ function solveB(w: number, h: number, c: number[], cap = 2): number[][][] {
         let free = true;
         for (let xx = x; xx < x + rw; xx++) if (used[(y + rh - 1) * w + xx]) free = false;
         if (!free) break;
-        if (cnt(x, y, rw, rh) !== 1) continue;
+        if (cnt(x, y, rw, rh) !== 1 || rocks(x, y, rw, rh) !== 0) continue;
         let v = 0;
-        for (let yy = y; yy < y + rh; yy++) for (let xx = x; xx < x + rw; xx++) if (c[yy * w + xx]) v = c[yy * w + xx]!;
+        for (let yy = y; yy < y + rh; yy++) for (let xx = x; xx < x + rw; xx++) if (c[yy * w + xx]! > 0) v = c[yy * w + xx]!;
         if (v !== rw * rh) continue;
         for (let yy = y; yy < y + rh; yy++) for (let xx = x; xx < x + rw; xx++) used[yy * w + xx] = 1;
         cur.push([x, y, rw, rh]);
@@ -64,7 +73,7 @@ function solveB(w: number, h: number, c: number[], cap = 2): number[][][] {
 function prodB(w: number, h: number, c: number[]): number {
   let lg = 0;
   for (let m = 0; m < w * h; m++) {
-    if (!c[m]) continue;
+    if (c[m]! <= 0) continue;
     let n = 0;
     for (let x0 = 0; x0 < w; x0++)
       for (let x1 = x0; x1 < w; x1++)
@@ -84,7 +93,7 @@ const sortR = (rs: number[][]): string => rs.map((r) => r.join(',')).sort().join
 const spec = (wi: number, j: number): Spec => {
   const pl = PLAN[wi]!;
   const [w, h] = pl.sizes[j]!;
-  return { w, h, tier: pl.tier, seed: SEED(wi, j), want: pl.want?.[j], logT: logTarget(w, h) + (j - 2) * 0.1 };
+  return { w, h, tier: pl.tier, seed: SEED(wi, j), want: pl.want?.[j], walls: pl.walls, logT: logTarget(w, h, pl.walls) + (j - 2) * 0.1 };
 };
 const budget = (wi: number): { caps: [number, number]; k: number } => {
   const t = PLAN[wi]!.tier;
@@ -93,7 +102,7 @@ const budget = (wi: number): { caps: [number, number]; k: number } => {
 
 // ====== 面の 検査 ======
 ok(worlds.length === 8, `ワールドは 8 つ（${worlds.length}）`);
-const wMean: { log: number; area: number; tier: number[]; trial: number[] }[] = [];
+const wMean: { rock: number; log: number; area: number; tier: number[]; trial: number[] }[] = [];
 const seenBoards = new Set<string>();
 worlds.forEach((wd, wi) => {
   ok(wd.levels.length === 5, `W${wi + 1} は 5 面`);
@@ -102,6 +111,7 @@ worlds.forEach((wd, wi) => {
   let ar = 0;
   const tiers: number[] = [];
   const trials: number[] = [];
+  const rocks: number[] = [];
   wd.levels.forEach((l, j) => {
     const tag = l.id;
     ok(l.id === `${wi + 1}-${j + 1}`, `${tag}: 番号`);
@@ -110,7 +120,10 @@ worlds.forEach((wd, wi) => {
     ok(!seenBoards.has(key), `${tag}: 同じ 盤が ある`);
     seenBoards.add(key);
     const p = puzOf(l);
-    ok(p.vals.reduce((a, b) => a + b, 0) === l.w * l.h, `${tag}: 数字の 合計 ≠ マスの 数`);
+    const nRock = l.c.filter((v) => v < 0).length;
+    rocks.push(nRock);
+    ok(p.vals.reduce((a, b) => a + b, 0) === l.w * l.h - nRock, `${tag}: 数字の 合計 ≠ マスの 数（いわ ${nRock}）`);
+    ok(wi < 5 ? nRock === 0 : nRock >= 1, `${tag}: いわの 数 ${nRock}（W1〜W5 は 0、W6〜W8 は 1 以上）`);
     const A = solveAll(p, 2);
     ok(A.length === 1, `${tag}: 実装 A の 解の 数 = ${A.length}`);
     const B = solveB(l.w, l.h, l.c, 2);
@@ -146,6 +159,8 @@ worlds.forEach((wd, wi) => {
           ok(false, `${tag}: ${label}: ヒントが ${hint.kind}`);
           return;
         }
+        const tx = tierText(hint.tier, p.vals[hint.clue]!, p.vals[hint.by]!);
+        ok(tx.length > 8 && !/undefined|NaN/.test(tx), `${tag}: ヒント文が おかしい（段 ${hint.tier}）: ${tx}`);
         const q = solR(hint.clue);
         ok(!placed[hint.clue] && hint.rect.x === q.x && hint.rect.y === q.y && hint.rect.w === q.w && hint.rect.h === q.h, `${tag}: ${label}: ヒントが 正解の しかくでは ない`);
         placed[hint.clue] = q;
@@ -171,10 +186,11 @@ worlds.forEach((wd, wi) => {
       play(pl, 'まちがいの あと');
     }
   });
-  wMean.push({ log: lg / 5, area: ar / 5, tier: tiers, trial: trials });
+  wMean.push({ rock: rocks.reduce((a, b) => a + b, 0) / 5, log: lg / 5, area: ar / 5, tier: tiers, trial: trials });
 });
 for (let i = 1; i < wMean.length; i++) {
   ok(wMean[i]!.log > wMean[i - 1]!.log, `でたらめ成功率が ワールド ${i} → ${i + 1} で 下がらない（-log10 ${wMean[i - 1]!.log.toFixed(2)} → ${wMean[i]!.log.toFixed(2)}）`);
+  if (i >= 6) ok(wMean[i]!.rock > wMean[i - 1]!.rock, `いわの 平均が ワールド ${i} → ${i + 1} で ふえない（${wMean[i - 1]!.rock} → ${wMean[i]!.rock}）`);
   ok(wMean[i]!.area >= wMean[i - 1]!.area, `盤の ひろさが ワールド ${i} → ${i + 1} で へる`);
 }
 
@@ -204,8 +220,8 @@ for (const tier of [3, 5]) {
 }
 
 // ====== 報告 ======
-console.log('\nW  盤の ひろさ  段      ためす回数   -log10(でたらめ成功率)  でたらめ成功率');
-wMean.forEach((m, i) => console.log(`W${i + 1}  ${m.area.toFixed(1).padStart(5)}      ${m.tier.join('')}  ${m.trial.join(',').padEnd(14)} ${m.log.toFixed(2).padStart(6)}               1 / ${Math.pow(10, m.log).toExponential(1)}`));
+console.log('\nW  盤の ひろさ  いわ  段      ためす回数   -log10(でたらめ成功率)  でたらめ成功率');
+wMean.forEach((m, i) => console.log(`W${i + 1}  ${m.area.toFixed(1).padStart(5)}    ${m.rock.toFixed(1).padStart(4)}  ${m.tier.join('')}  ${m.trial.join(',').padEnd(14)} ${m.log.toFixed(2).padStart(6)}               1 / ${Math.pow(10, m.log).toExponential(1)}`));
 if (fails.length) {
   console.error(`\n× ${fails.length} 件\n` + fails.slice(0, 40).join('\n'));
   process.exit(1);

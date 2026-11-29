@@ -1,5 +1,5 @@
 import { getLevel, nextLevelId, worldIndexOf } from '../../levels.ts';
-import { TIER_NAME, TIER_TEXT, WORLD_TEXT, checkRect, deadEnd, hintFor, puzOf, rectCells, solved, type Hint, type Placed, type Puz, type Rect } from '../../logic.ts';
+import { TIER_NAME, WORLD_TEXT, tierText, checkRect, deadEnd, hintFor, puzOf, rectCells, solved, type Hint, type Placed, type Puz, type Rect } from '../../logic.ts';
 import { PALETTE, catHead } from '../art.ts';
 import { iconBack, iconGear, iconHelp, iconHint, iconReset, iconUndo } from '../icons.ts';
 import { openHelpSheet, openSettingsSheet } from '../sheets.ts';
@@ -9,9 +9,11 @@ import type { Deps } from '../types.ts';
 const stars = (n: number): string => [0, 1, 2].map((i) => `<span class="star${i < n ? ' on' : ''}">★</span>`).join('');
 const reduced = (): boolean => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
-const MAX_T = 64; // 1 マスの最大（px）
+const MAX_T = 78; // 1 マスの最大（px）
 const MIN_T = 24; // 1 マスの最小
-const TAP_PX = 7; // これ以上 動いたら ドラッグ
+const TAP_PX = 7; // これ以上（盤が ひろいと マスの 18% 以上）動いたら ドラッグ
+const TAP_EX = 0.85; // ドラッグでも、動いた はばが マスの この 割合 未満で 始めの マスに もどったら タップ（指の ぶれ）。それより 大きく 出て もどれば とりけし
+const AMB = 0.3; // 始め・終わりの 位置が マスの さかいから この 割合 いない なら、となりの マスの 可能性も 見て 置ける しかくを さがす
 const DEAD = 0.07; // マスの さかい（左右・上下）の この 割合は タップしても 何もしない（となりの マスの 誤爆を 防ぐ）
 const STICK = 0.24; // ドラッグ中は、となりの マスへ この 割合 以上 はみ出すまで 今の マスに とどまる
 const SVGNS = 'http://www.w3.org/2000/svg';
@@ -65,7 +67,7 @@ export function renderGame(root: HTMLElement, levelId: string, deps: Deps): () =
     const adj: Set<number>[] = p.cells.map(() => new Set());
     for (let m = 0; m < N; m++) {
       for (const n of [m + 1 < N && m % W < W - 1 ? m + 1 : -1, m + W < N ? m + W : -1]) {
-        if (n >= 0 && own[n] !== own[m]) {
+        if (n >= 0 && own[n] !== own[m] && own[n]! >= 0 && own[m]! >= 0) {
           adj[own[m]!]!.add(own[n]!);
           adj[own[n]!]!.add(own[m]!);
         }
@@ -115,7 +117,7 @@ export function renderGame(root: HTMLElement, levelId: string, deps: Deps): () =
           </div>
         </div>
         <div class="status-bar">
-          <span class="stat"><span class="stat-label">しかく</span><span class="stat-num put-n">0</span><span class="stat-label">/ ${p.n}</span></span>
+          <span class="stat"><span class="stat-num put-n">0</span><span class="stat-label">/ ${p.n}</span></span>
         </div>
       </header>
       <div class="board-wrap"><div class="stage"><svg class="board" xmlns="${SVGNS}" role="img" aria-label="盤。ゆびで なぞって、ねこを 1 匹 ふくむ しかくを つくる。しかくを タップで はずす"></svg></div></div>
@@ -167,6 +169,12 @@ export function renderGame(root: HTMLElement, levelId: string, deps: Deps): () =
     for (let i = 0; i < N; i++) {
       const r = Math.floor(i / W);
       const c = i % W;
+      if (p.rock[i]) {
+        mk('rect', { x: c * t + 1, y: r * t + 1, width: t - 2, height: t - 2, rx: Math.max(4, t * 0.14), fill: '#a39a8a', 'data-role': 'rock', 'data-cell': i }, gBg);
+        mk('path', { d: `M${c * t + t * 0.2} ${r * t + t * 0.72} Q${c * t + t * 0.3} ${r * t + t * 0.28} ${c * t + t * 0.55} ${r * t + t * 0.3} Q${c * t + t * 0.82} ${r * t + t * 0.34} ${c * t + t * 0.8} ${r * t + t * 0.72} Z`, fill: '#c9c1b2', stroke: '#7e7566', 'stroke-width': Math.max(1.5, t * 0.05), 'stroke-linejoin': 'round' }, gBg);
+        mk('path', { d: `M${c * t + t * 0.38} ${r * t + t * 0.4} Q${c * t + t * 0.5} ${r * t + t * 0.34} ${c * t + t * 0.6} ${r * t + t * 0.42}`, fill: 'none', stroke: '#e9e3d7', 'stroke-width': Math.max(1.5, t * 0.05), 'stroke-linecap': 'round' }, gBg);
+        continue;
+      }
       mk('rect', { x: c * t + 1, y: r * t + 1, width: t - 2, height: t - 2, rx: Math.max(4, t * 0.14), fill: (r + c) % 2 ? '#f0e6cf' : '#f7f0de' }, gBg);
     }
   };
@@ -258,7 +266,8 @@ export function renderGame(root: HTMLElement, levelId: string, deps: Deps): () =
     if (ms) noteTimer = window.setTimeout(() => setMsg(baseMsg()), ms);
   };
   const refresh = (): void => {
-    q('.put-n').textContent = String(placed.filter((r) => r).length);
+    const nPut = placed.filter((r) => r).length;
+    q('.put-n').textContent = String(nPut);
     undoBtn.disabled = (undoStack.length === 0 && !stash) || cleared;
     drawRects();
     drawCats();
@@ -321,6 +330,7 @@ export function renderGame(root: HTMLElement, levelId: string, deps: Deps): () =
     if (!c.ok) {
       if (c.why === 'none') setMsg('ねこが いない しかくだよ', true, 2400);
       else if (c.why === 'many') setMsg(`ねこが ${c.n} 匹 はいってるよ。1 匹だけに しよう`, true, 2400);
+      else if (c.why === 'rock') setMsg('いわの マスは しかくに できないよ', true, 2400);
       else setMsg(`この ねこは ${c.n} マス。いまは ${r.w * r.h} マスだよ`, true, 2400);
       sfx.wrong();
       return false;
@@ -354,13 +364,18 @@ export function renderGame(root: HTMLElement, levelId: string, deps: Deps): () =
     id: number;
     x: number;
     y: number;
-    cell: number; // タップ用（さかい線の そばなら -1）
-    start: number; // ドラッグ用
+    start: number; // ドラッグ用の はじめの マス
+    sx: number; // 押した 位置（盤の 座標）
+    sy: number;
     dragging: boolean;
     lx: number;
     ly: number;
     cur: number;
     last: string;
+    ex: number; // 押した 位置から いちばん 遠く 動いた きょり
+    mx: number; // 動きの 平均（ぶれを ならす）
+    my: number;
+    n: number;
   }
   let down: Down | null = null;
   const posOf = (ev: PointerEvent): { x: number; y: number } => {
@@ -392,6 +407,36 @@ export function renderGame(root: HTMLElement, levelId: string, deps: Deps): () =
     const y1 = Math.max(Math.floor(a / W), Math.floor(b / W));
     return { x: x0, y: y0, w: x1 - x0 + 1, h: y1 - y0 + 1 };
   };
+  /** 位置 v（px）が マス c の さかいの そば なら、となりの マスも 入れた 候補 */
+  const near = (v: number, c: number, max: number): number[] => {
+    const o = [c];
+    if (v - c * t < AMB * t && c > 0) o.push(c - 1);
+    if ((c + 1) * t - v < AMB * t && c < max - 1) o.push(c + 1);
+    return o;
+  };
+  /** 引いた しかくが 使えない とき、始め・終わりが さかいの そばなら となりの マスで 使える しかくが ないか 見る（いちばん ちかい 1 つ）。
+   *  使える ものが あれば それ、なければ 引いた まま。1 マスの ままなら（とりけし・タップ）そのまま。 */
+  const resolve = (d: Down): Rect => {
+    const prim = rectOf(d.start, d.cur);
+    if (prim.w * prim.h === 1 || checkRect(p, prim).ok) return prim;
+    const ex = Math.max(0, Math.min(W * t - 1, d.lx));
+    const ey = Math.max(0, Math.min(H * t - 1, d.ly));
+    let best: Rect | null = null;
+    let bd = Infinity;
+    for (const a of near(d.sx, d.start % W, W))
+      for (const b of near(d.sy, Math.floor(d.start / W), H))
+        for (const c of near(ex, d.cur % W, W))
+          for (const e of near(ey, Math.floor(d.cur / W), H)) {
+            const r = rectOf(b * W + a, e * W + c);
+            if (r.w * r.h === 1 || !checkRect(p, r).ok) continue;
+            const dist = Math.abs(d.sx - (a + 0.5) * t) + Math.abs(d.sy - (b + 0.5) * t) + Math.abs(ex - (c + 0.5) * t) + Math.abs(ey - (e + 0.5) * t);
+            if (dist < bd) {
+              bd = dist;
+              best = r;
+            }
+          }
+    return best ?? prim;
+  };
   const onDown = (ev: PointerEvent): void => {
     if (cleared || down || (ev.pointerType === 'mouse' && ev.button !== 0)) return;
     const { x, y } = posOf(ev);
@@ -403,7 +448,7 @@ export function renderGame(root: HTMLElement, levelId: string, deps: Deps): () =
     } catch {
       /* 無視 */
     }
-    down = { id: ev.pointerId, x: ev.clientX, y: ev.clientY, cell: tapCell(x, y), start, dragging: false, lx: x, ly: y, cur: start, last: '' };
+    down = { id: ev.pointerId, x: ev.clientX, y: ev.clientY, start, sx: x, sy: y, dragging: false, lx: x, ly: y, cur: start, last: '', ex: 0, mx: x, my: y, n: 1 };
   };
   const feed = (d: Down, x: number, y: number): void => {
     if (!inBoard(x, y)) {
@@ -417,8 +462,12 @@ export function renderGame(root: HTMLElement, levelId: string, deps: Deps): () =
     const d = down;
     if (!d || ev.pointerId !== d.id) return;
     const { x, y } = posOf(ev);
+    d.n++;
+    d.mx += (x - d.mx) / d.n;
+    d.my += (y - d.my) / d.n;
+    d.ex = Math.max(d.ex, Math.hypot(x - d.sx, y - d.sy));
     if (!d.dragging) {
-      if (Math.hypot(ev.clientX - d.x, ev.clientY - d.y) <= TAP_PX) return;
+      if (Math.hypot(ev.clientX - d.x, ev.clientY - d.y) <= Math.max(TAP_PX, t * 0.18)) return;
       d.dragging = true;
       if (curHint) clearHint();
     }
@@ -428,7 +477,7 @@ export function renderGame(root: HTMLElement, levelId: string, deps: Deps): () =
     for (let k = 1; k <= steps; k++) feed(d, d.lx + ((x - d.lx) * k) / steps, d.ly + ((y - d.ly) * k) / steps);
     d.lx = x;
     d.ly = y;
-    const r = rectOf(d.start, d.cur);
+    const r = resolve(d);
     const key = `${r.x}.${r.y}.${r.w}.${r.h}`;
     if (key !== d.last) {
       d.last = key;
@@ -440,24 +489,38 @@ export function renderGame(root: HTMLElement, levelId: string, deps: Deps): () =
     const d = down;
     if (!d || ev.pointerId !== d.id) return;
     down = null;
+    let cell = tapCell(d.mx, d.my); // タップ: 動きを ならした 位置の マス
     if (d.dragging) {
-      const r = rectOf(d.start, d.cur);
+      const r = resolve(d);
       drawPreview(null);
-      if (r.w * r.h === 1) {
-        // はじめの マスに もどった = とりけし。ただし 数字 1 の ねこの 上なら 1 マスの しかく
+      if (r.w * r.h > 1) {
+        if (!commit(r)) {
+          drawPreview(r, true);
+          later(() => drawPreview(null), 260);
+        }
+        return;
+      }
+      if (d.ex >= t * TAP_EX) {
+        // 大きく 出て 始めの マスに もどった = とりけし。ただし 数字 1 の ねこの 上なら 1 マスの しかく
         const k = p.clueAt[d.start]!;
         if (k >= 0 && p.vals[k] === 1 && !placed[k]) commit(r);
         return;
       }
-      if (!commit(r)) {
-        drawPreview(r, true);
-        later(() => drawPreview(null), 260);
-      }
-      return;
+      // 小さな ぶれで 7px を こえただけ = タップ
     }
-    if (d.cell < 0) return; // さかい線の そば: どちらか わからないので 何もしない
+    if (cell < 0) {
+      // さかい線の そば: となりの マスと 持ち主が 同じ しかくの 中なら どちらでも 同じ なので はずす。ちがえば どちらか わからないので 何もしない
+      const c0 = plainCell(d.mx, d.my);
+      const own0 = c0 >= 0 ? ownerAt(c0) : -1;
+      const cx = c0 % W;
+      const cy = Math.floor(c0 / W);
+      const nb = [near(d.mx, cx, W), near(d.my, cy, H)];
+      const same = own0 >= 0 && nb[0]!.every((a) => nb[1]!.every((b) => ownerAt(b * W + a) === own0));
+      if (!same) return;
+      cell = c0;
+    }
     if (curHint) clearHint();
-    const k = ownerAt(d.cell);
+    const k = ownerAt(cell);
     if (k >= 0) {
       snap();
       placed[k] = null;
@@ -467,9 +530,10 @@ export function renderGame(root: HTMLElement, levelId: string, deps: Deps): () =
       if (msgEl.classList.contains('note') && !deadEnd(p, placed)) setMsg(baseMsg());
       return;
     }
-    const c = p.clueAt[d.cell]!;
-    if (c >= 0 && p.vals[c] === 1) commit({ x: d.cell % W, y: Math.floor(d.cell / W), w: 1, h: 1 });
+    const c = p.clueAt[cell]!;
+    if (c >= 0 && p.vals[c] === 1) commit({ x: cell % W, y: Math.floor(cell / W), w: 1, h: 1 });
     else if (c >= 0) setMsg(`この ねこは ${p.vals[c]} マス。ゆびで なぞって しかくを つくろう`, true, 2400);
+    else if (p.rock[cell]) setMsg('いわの マスだよ。しかくには できない', true, 2000);
   };
   const onCancel = (ev: PointerEvent): void => {
     if (down && ev.pointerId === down.id) {
@@ -516,7 +580,7 @@ export function renderGame(root: HTMLElement, levelId: string, deps: Deps): () =
     curHint = h;
     drawHint();
     if (h.kind === 'mistake') setMsg('この しかくは ちがうよ。はずして みよう', true);
-    else setMsg(`${TIER_NAME[h.tier]} ― ${TIER_TEXT[h.tier]}`, true);
+    else setMsg(h.tier === 0 ? tierText(0, p.vals[h.clue]!, 0) : `${TIER_NAME[h.tier]} ― ${tierText(h.tier, p.vals[h.clue]!, p.vals[h.by]!)}`, true);
     persist();
     hintTimer = window.setTimeout(() => {
       clearHint();

@@ -4,8 +4,8 @@ import { ALL_LEVELS } from '../levels.ts';
 // 他のゲームと被らない接頭辞（shikaku:）。クリア・★は面の番号（1-1〜8-5）に付く。
 // 途中のようす（KEY_SAVE）は 置いた しかく（ねこごとに 'x.y.w.h' か '-'、';' 区切り）と 使ったヒントの数。面を作り直したら v を上げて捨てる。
 const KEY = 'shikaku:v1';
-const KEY_SAVE = 'shikaku:save:v1';
-const KEY_SAVE_OLD: string[] = [];
+const KEY_SAVE = 'shikaku:save:v2';
+const KEY_SAVE_OLD: string[] = ['shikaku:save:v1']; // W6〜W8 を作り直したので v1 の 途中のようすは 捨てる（クリア・★ の KEY は そのまま 引き継ぐ）
 export const starsOf = (hints: number): 1 | 2 | 3 => (hints === 0 ? 3 : hints <= 2 ? 2 : 1);
 type Rec = { stars: 1 | 2 | 3 };
 /** 途中のようす。s = 置いた しかく、h = ここまでに 見たヒントの数 */

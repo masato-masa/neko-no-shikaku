@@ -19,7 +19,7 @@ const arg = process.argv[2] ?? '';
       const levels: unknown[] = [];
       for (let j = 0; j < 5; j++) {
         const [w, h] = pl.sizes[j]!;
-        const sp: Spec = { w, h, tier: pl.tier, seed: SEED(wi, j), want: pl.want?.[j], logT: logTarget(w, h) + (j - 2) * 0.1 };
+        const sp: Spec = { w, h, tier: pl.tier, seed: SEED(wi, j), want: pl.want?.[j], walls: pl.walls, logT: logTarget(w, h, pl.walls) + (j - 2) * 0.1 };
         const t0 = Date.now();
         const b = build(sp, { caps: pl.tier >= 5 ? [900, 5000] : pl.tier >= 3 ? [500, 4000] : [200, 2000], k: pl.tier >= 5 ? 8 : 6 }, seen);
         seen.add(b.c.join(''));
