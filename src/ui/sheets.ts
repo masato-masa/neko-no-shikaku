@@ -26,19 +26,8 @@ function openSheet(body: string, wire?: (root: HTMLElement, close: () => void) =
 export function openHelpSheet(): void {
   const pic = (svg: string): string => `<span class="lg-pic">${svg}</span>`;
   openSheet(
-    `<h2 class="sheet-title">遊びかた</h2>
-     <ul class="help-list">
-       <li>盤を <b>長方形（しかく）</b> に わける。1 つの しかくには <b>ねこが 1 匹</b>。</li>
-       <li>ねこの <b>数字</b> = その しかくの <b>マスの 数</b>。</li>
-       <li>ゆびで <b>なぞって</b> しかくを つくる。はなすと きまる。しかくを <b>タップ</b> で はずす。</li>
-       <li>はいいろの <b>いわ</b> は しかくに できない マス（W6〜）。</li>
-     </ul>
-     ${demoBoard()}
-     <div class="lg-grid">
-       <div class="lg-cell">${pic(catHead(4, '#fffaf0'))}<span class="lg-name">まだ</span><span class="lg-how">しかく なし</span></div>
-       <div class="lg-cell">${pic(catHead(4, PALETTE[1]![2]))}<span class="lg-name">できた</span><span class="lg-how">色が つく</span></div>
-       <div class="lg-cell"><span class="lg-pic lg-bad"></span><span class="lg-name">だめ</span><span class="lg-how">数が ちがう</span></div>
-     </div>
+    `<h2 class="sheet-title">遊び方</h2>
+     <ul class="help-list" style="list-style:none;padding-left:0"><li>盤を長方形に分けます。1つの長方形に猫は1匹で、猫の数字がその面積です。</li></ul>
      <button class="sheet-btn sheet-close" type="button">とじる</button>`,
   );
 }
