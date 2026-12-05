@@ -109,7 +109,7 @@ export function renderGame(root: HTMLElement, levelId: string, deps: Deps): () =
     <div class="app game-screen">
       <header class="header">
         <div class="header-row">
-          <div class="header-left"><button class="icon-btn back-btn" type="button" aria-label="もどる">${iconBack()}</button></div>
+          <div class="header-left"><button class="icon-btn back-btn" type="button" aria-label="戻る">${iconBack()}</button></div>
           <h1 class="title">ステージ ${level.id}</h1>
           <div class="header-actions">
             <button class="icon-btn help-btn" type="button" aria-label="遊びかた">${iconHelp()}</button>
@@ -120,22 +120,22 @@ export function renderGame(root: HTMLElement, levelId: string, deps: Deps): () =
           <span class="stat"><span class="stat-num put-n">0</span><span class="stat-label">/ ${p.n}</span></span>
         </div>
       </header>
-      <div class="board-wrap"><div class="stage"><svg class="board" xmlns="${SVGNS}" role="img" aria-label="盤。ゆびで なぞって、ねこを 1 匹 ふくむ しかくを つくる。しかくを タップで はずす"></svg></div></div>
+      <div class="board-wrap"><div class="stage"><svg class="board" xmlns="${SVGNS}" role="img" aria-label="盤。指でなぞって、猫を 1 匹含む四角を作る。四角をタップではずす"></svg></div></div>
       <p class="msg" aria-live="polite"></p>
       <p class="sr-only" aria-live="polite"></p>
       <footer class="footer tools">
-        <button class="tool undo-btn" type="button" aria-label="ひとつもどす" disabled>${iconUndo()}</button>
-        <button class="tool retry-btn" type="button" aria-label="やりなおし">${iconReset()}</button>
+        <button class="tool undo-btn" type="button" aria-label="一つ戻す" disabled>${iconUndo()}</button>
+        <button class="tool retry-btn" type="button" aria-label="やり直し">${iconReset()}</button>
         <button class="tool hint-btn" type="button" aria-label="ヒント">${iconHint()}</button>
       </footer>
       <div class="overlay game-message" hidden>
         <div class="sheet message-card">
-          <p class="message-title">ぜんぶ しかくに なった！</p>
+          <p class="message-title">全部四角になった！</p>
           <p class="message-stars"></p>
           <p class="message-sub"></p>
           <div class="message-buttons">
-            <button class="sheet-btn next-btn" type="button">つぎへ</button>
-            <button class="sheet-btn quiet again-btn" type="button">もういちど</button>
+            <button class="sheet-btn next-btn" type="button">次へ</button>
+            <button class="sheet-btn quiet again-btn" type="button">もう一度</button>
             <button class="sheet-btn quiet select-btn" type="button">ステージへ</button>
           </div>
         </div>
@@ -258,7 +258,7 @@ export function renderGame(root: HTMLElement, levelId: string, deps: Deps): () =
   };
 
   // ---- 表示 ----
-  const baseMsg = (): string => (level.id.endsWith('-1') ? WORLD_TEXT[wi]!.teach : level.id === '1-2' ? 'ゆびで なぞって しかくを つくろう。しかくを タップで はずす' : '');
+  const baseMsg = (): string => (level.id.endsWith('-1') ? WORLD_TEXT[wi]!.teach : level.id === '1-2' ? '指でなぞって四角をつくろう。四角をタップではずす' : '');
   const setMsg = (text: string, note = false, ms = 0): void => {
     window.clearTimeout(noteTimer);
     msgEl.textContent = text;
@@ -304,7 +304,7 @@ export function renderGame(root: HTMLElement, levelId: string, deps: Deps): () =
         stage.appendChild(sp);
       }
     }
-    srEl.textContent = 'ぜんぶ しかくに なったよ';
+    srEl.textContent = '全部四角になったよ';
     overlayTimer = window.setTimeout(() => {
       if (disposed) return;
       q('.message-stars').innerHTML = stars(stn);
@@ -328,10 +328,10 @@ export function renderGame(root: HTMLElement, levelId: string, deps: Deps): () =
   const commit = (r: Rect): boolean => {
     const c = checkRect(p, r);
     if (!c.ok) {
-      if (c.why === 'none') setMsg('ねこが いない しかくだよ', true, 2400);
-      else if (c.why === 'many') setMsg(`ねこが ${c.n} 匹 はいってるよ。1 匹だけに しよう`, true, 2400);
-      else if (c.why === 'rock') setMsg('いわの マスは しかくに できないよ', true, 2400);
-      else setMsg(`この ねこは ${c.n} マス。いまは ${r.w * r.h} マスだよ`, true, 2400);
+      if (c.why === 'none') setMsg('猫がいない四角だよ', true, 2400);
+      else if (c.why === 'many') setMsg(`猫が ${c.n} 匹はいってるよ。1 匹だけにしよう`, true, 2400);
+      else if (c.why === 'rock') setMsg('岩のマスは四角にできないよ', true, 2400);
+      else setMsg(`この猫は ${c.n} マス。いまは ${r.w * r.h} マスだよ`, true, 2400);
       sfx.wrong();
       return false;
     }
@@ -351,7 +351,7 @@ export function renderGame(root: HTMLElement, levelId: string, deps: Deps): () =
       return true;
     }
     sfx.place();
-    if (deadEnd(p, placed)) setMsg('どこかの ねこが おけなく なったよ。さいきんの しかくを けして みよう', true);
+    if (deadEnd(p, placed)) setMsg('どこかの猫が置けなくなったよ。さいきんの四角を消してみよう', true);
     else if (msgEl.classList.contains('note')) setMsg(baseMsg());
     return true;
   };
@@ -532,8 +532,8 @@ export function renderGame(root: HTMLElement, levelId: string, deps: Deps): () =
     }
     const c = p.clueAt[cell]!;
     if (c >= 0 && p.vals[c] === 1) commit({ x: cell % W, y: Math.floor(cell / W), w: 1, h: 1 });
-    else if (c >= 0) setMsg(`この ねこは ${p.vals[c]} マス。ゆびで なぞって しかくを つくろう`, true, 2400);
-    else if (p.rock[cell]) setMsg('いわの マスだよ。しかくには できない', true, 2000);
+    else if (c >= 0) setMsg(`この猫は ${p.vals[c]} マス。指でなぞって四角をつくろう`, true, 2400);
+    else if (p.rock[cell]) setMsg('岩のマスだよ。四角にはできない', true, 2000);
   };
   const onCancel = (ev: PointerEvent): void => {
     if (down && ev.pointerId === down.id) {
@@ -546,7 +546,7 @@ export function renderGame(root: HTMLElement, levelId: string, deps: Deps): () =
     placed = de(p, s) ?? new Array(p.n).fill(null);
     refresh();
     persist();
-    if (deadEnd(p, placed)) setMsg('どこかの ねこが おけなく なったよ。さいきんの しかくを けして みよう', true);
+    if (deadEnd(p, placed)) setMsg('どこかの猫が置けなくなったよ。さいきんの四角を消してみよう', true);
     else setMsg(baseMsg());
   };
   const undo = (): void => {
@@ -579,7 +579,7 @@ export function renderGame(root: HTMLElement, levelId: string, deps: Deps): () =
     hintsUsed++;
     curHint = h;
     drawHint();
-    if (h.kind === 'mistake') setMsg('この しかくは ちがうよ。はずして みよう', true);
+    if (h.kind === 'mistake') setMsg('この四角は違うよ。はずしてみよう', true);
     else setMsg(h.tier === 0 ? tierText(0, p.vals[h.clue]!, 0) : `${TIER_NAME[h.tier]} ― ${tierText(h.tier, p.vals[h.clue]!, p.vals[h.by]!)}`, true);
     persist();
     hintTimer = window.setTimeout(() => {
@@ -652,7 +652,7 @@ export function renderGame(root: HTMLElement, levelId: string, deps: Deps): () =
   }
   layout();
   refresh();
-  setMsg(deadEnd(p, placed) ? 'どこかの ねこが おけなく なったよ。さいきんの しかくを けして みよう' : baseMsg(), deadEnd(p, placed));
+  setMsg(deadEnd(p, placed) ? 'どこかの猫が置けなくなったよ。さいきんの四角を消してみよう' : baseMsg(), deadEnd(p, placed));
 
   return () => {
     disposed = true;

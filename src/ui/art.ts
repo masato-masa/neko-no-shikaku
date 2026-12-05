@@ -99,5 +99,5 @@ export function heroHtml(): string {
     pcs += `<rect x="${x * t + 4}" y="${y * t + 4}" width="${w * t - 8}" height="${h * t - 8}" rx="14" fill="${pal[0]}" stroke="${pal[1]}" stroke-width="4" />`;
     pcs += `<g transform="translate(${cx * t + 5} ${cy * t + 5}) scale(${(t - 10) / 100})"><g class="hf" style="animation-delay:${(i % 3) * 0.5}s">${inner(catHead(w * h, pal[2]))}</g></g>`;
   });
-  return `<div class="hero" role="img" aria-label="ねこが 入った しかくが ならぶ 盤の絵"><svg class="hero-svg" viewBox="0 0 ${t * 4} ${t * 4}">${bg}${pcs}</svg></div>`;
+  return `<div class="hero" role="img" aria-label="猫が入った四角が並ぶ盤の絵"><svg class="hero-svg" viewBox="0 0 ${t * 4} ${t * 4}">${bg}${pcs}</svg></div>`;
 }
